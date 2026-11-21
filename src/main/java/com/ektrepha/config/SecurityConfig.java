@@ -78,6 +78,10 @@ public class SecurityConfig {
 						.requestMatchers(HttpMethod.POST, "/api/v1/hourly-care/**").hasRole("PARENT")
 						.requestMatchers(HttpMethod.POST, "/api/v1/nanny-bookings/**").hasRole("NANNY")
 					.requestMatchers(HttpMethod.GET, "/api/v1/nanny-bookings/**").hasRole("NANNY")
+						// Live Parent Updates' PATCH .../instructions/{instructionId} (toggle done) - no
+						// existing matcher covers PATCH on this base path; method-level @PreAuthorize
+						// already enforces NANNY, but this closes the same URL-level gap POST/GET above do.
+						.requestMatchers(HttpMethod.PATCH, "/api/v1/nanny-bookings/**").hasRole("NANNY")
 						.requestMatchers("/api/v1/nanny-leave/**").hasRole("NANNY")
 						.requestMatchers("/api/v1/nanny-sos/**").hasRole("NANNY")
 						.requestMatchers("/api/v1/incidents/**").hasAnyRole("NANNY", "PARENT")

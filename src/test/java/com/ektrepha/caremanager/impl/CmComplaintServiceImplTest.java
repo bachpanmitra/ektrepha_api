@@ -77,7 +77,7 @@ class CmComplaintServiceImplTest {
 	void setUp() {
 		AppProperties.CareManager cmProps = new AppProperties.CareManager(null, "cm_senior", null, null, true);
 		appProperties = new AppProperties(null, null, null, null, null, null, null, null, null, null, null, null,
-				null, null, null, null, null, null, cmProps);
+				null, null, null, null, null, null, null, cmProps);
 		org.mockito.Mockito.lenient().when(cmDutyShiftRepository.findAnyCoveringNow(any())).thenReturn(List.of());
 		service = new CmComplaintServiceImpl(complaintRepository, parentRepository, nannyRepository, bookingRepository,
 				careManagerRepository, cmDutyShiftRepository, careManagerAccessService, cmNotificationService, outboxEventWriter,

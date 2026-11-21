@@ -90,7 +90,7 @@ public class GlobalExceptionHandler {
 			ApprovalRequestNotFoundException.class, SosAlertNotFoundException.class, IncidentReportNotFoundException.class,
 			NannyReferenceNotFoundException.class, NannyInterviewNotFoundException.class, ReviewNotFoundException.class,
 			NannyVerificationDocumentNotFoundException.class, ChildNotFoundException.class, BannerNotFoundException.class,
-			NotificationNotFoundException.class })
+			NotificationNotFoundException.class, MediaNotFoundException.class })
 	public ResponseEntity<ErrorResponse> handleNotFound(RuntimeException ex, HttpServletRequest request) {
 		return build(HttpStatus.NOT_FOUND, ex.getMessage(), request);
 	}

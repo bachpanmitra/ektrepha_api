@@ -1,0 +1,10 @@
+databaseChangeLog:
+  - changeSet:
+      id: 58
+      author: ektrepha
+      description: Live Parent Updates - structured activity logging, media, instructions, medicine schedule, parent notification prefs/consents, activity alerts, daily report rating
+      validCheckSum: ANY
+      changes:
+        - sqlFile:
+            path: classpath:db/changelog/changes/058-live-parent-updates.sql
+            relativeToChangelogFile: false

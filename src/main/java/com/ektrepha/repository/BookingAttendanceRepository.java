@@ -82,4 +82,14 @@ public interface BookingAttendanceRepository extends JpaRepository<BookingAttend
 	@Query("UPDATE BookingAttendance ba SET ba.reminderSentAt = CURRENT_TIMESTAMP WHERE ba.id = :id")
 	void markReminderSent(@Param("id") Long id);
 
+	// SilenceAlertJob (Live Parent Updates) - every booking currently checked in today and still
+	// IN_PROGRESS, so the job can check each one's most recent booking_duty_update timestamp.
+	@Query("""
+			SELECT ba FROM BookingAttendance ba JOIN FETCH ba.booking b JOIN FETCH b.nanny n JOIN FETCH n.user JOIN FETCH b.parent p JOIN FETCH p.user
+			WHERE ba.status = com.ektrepha.model.AttendanceStatus.CHECKED_IN
+			  AND ba.attendanceDate = :date
+			  AND b.status = com.ektrepha.model.BookingStatus.IN_PROGRESS
+			""")
+	List<BookingAttendance> findCheckedInTodayInProgress(@Param("date") LocalDate date);
+
 }

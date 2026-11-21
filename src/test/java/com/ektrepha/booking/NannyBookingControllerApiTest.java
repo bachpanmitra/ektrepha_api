@@ -2,8 +2,10 @@ package com.ektrepha.booking;
 
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -11,11 +13,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
 import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -26,6 +30,7 @@ import com.ektrepha.model.AddressLabel;
 import com.ektrepha.model.Booking;
 import com.ektrepha.model.BookingStatus;
 import com.ektrepha.model.Children;
+import com.ektrepha.model.DutyUpdateType;
 import com.ektrepha.model.Nanny;
 import com.ektrepha.model.NannyVerificationStatus;
 import com.ektrepha.model.Parent;
@@ -34,9 +39,11 @@ import com.ektrepha.model.ParentChild;
 import com.ektrepha.model.ParentChildId;
 import com.ektrepha.model.ParentChildRelationship;
 import com.ektrepha.model.ServiceType;
+import com.ektrepha.model.ShiftInstruction;
 import com.ektrepha.model.User;
 import com.ektrepha.model.UserSource;
 import com.ektrepha.model.UserType;
+import com.ektrepha.repository.BookingDutyUpdateRepository;
 import com.ektrepha.repository.BookingRepository;
 import com.ektrepha.repository.ChildrenRepository;
 import com.ektrepha.repository.NannyRepository;
@@ -44,6 +51,7 @@ import com.ektrepha.repository.ParentAddressRepository;
 import com.ektrepha.repository.ParentChildRepository;
 import com.ektrepha.repository.ParentRepository;
 import com.ektrepha.repository.ServiceTypeRepository;
+import com.ektrepha.repository.ShiftInstructionRepository;
 import com.ektrepha.repository.UserRepository;
 
 /** HTTP-level coverage for the caregiver's "Live care" Start/Complete actions - the previously-missing CONFIRMED -&gt; IN_PROGRESS -&gt; COMPLETED transition. */
@@ -71,6 +79,10 @@ class NannyBookingControllerApiTest {
 	private ServiceTypeRepository serviceTypeRepository;
 	@Autowired
 	private BookingRepository bookingRepository;
+	@Autowired
+	private BookingDutyUpdateRepository bookingDutyUpdateRepository;
+	@Autowired
+	private ShiftInstructionRepository shiftInstructionRepository;
 
 	private MockMvc mockMvc;
 	private ServiceType childcare;
@@ -262,6 +274,67 @@ class NannyBookingControllerApiTest {
 				.param("to", "2026-12-31")
 				.with(user(nanny.getUser().getId().toString()).roles("NANNY")))
 				.andExpect(status().isBadRequest());
+	}
+
+	// Live Parent Updates (migration 058) — a duplicate POST with the same clientUpdateId (the
+	// nanny app's offline retry queue) must return the already-saved row, not insert a second one.
+	@Test
+	void addDutyUpdate_sameClientUpdateId_isIdempotent() throws Exception {
+		Parent parent = createParent();
+		Nanny nanny = createNanny();
+		Booking booking = createBooking(parent, nanny, createAddress(parent), createChild(parent), BookingStatus.IN_PROGRESS);
+		UUID clientUpdateId = UUID.randomUUID();
+		String body = """
+				{"type":"MEAL","payload":"Full meal","clientUpdateId":"%s"}
+				""".formatted(clientUpdateId);
+
+		String firstResponse = mockMvc.perform(post("/api/v1/nanny-bookings/" + booking.getId() + "/updates")
+				.with(user(nanny.getUser().getId().toString()).roles("NANNY"))
+				.contentType(MediaType.APPLICATION_JSON).content(body))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.type", is("MEAL")))
+				.andReturn().getResponse().getContentAsString();
+
+		mockMvc.perform(post("/api/v1/nanny-bookings/" + booking.getId() + "/updates")
+				.with(user(nanny.getUser().getId().toString()).roles("NANNY"))
+				.contentType(MediaType.APPLICATION_JSON).content(body))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.id", is(readId(firstResponse))));
+
+		assertEquals(1, bookingDutyUpdateRepository.findByBooking_IdAndIdGreaterThanOrderByIdAsc(booking.getId(), 0L).size());
+	}
+
+	private int readId(String json) {
+		return Integer.parseInt(json.replaceAll(".*\"id\":(\\d+).*", "$1"));
+	}
+
+	// Ticking a checklist item done also writes an INSTRUCTION_DONE timeline row - but only on the
+	// not-done -> done transition, never on a repeat PATCH of an already-done item.
+	@Test
+	void toggleInstructionDone_firstTime_alsoWritesTimelineRow() throws Exception {
+		Parent parent = createParent();
+		Nanny nanny = createNanny();
+		Booking booking = createBooking(parent, nanny, createAddress(parent), createChild(parent), BookingStatus.IN_PROGRESS);
+		ShiftInstruction instruction = shiftInstructionRepository.save(ShiftInstruction.builder()
+				.booking(booking).text("Give afternoon snack").build());
+
+		mockMvc.perform(patch("/api/v1/nanny-bookings/" + booking.getId() + "/instructions/" + instruction.getId())
+				.with(user(nanny.getUser().getId().toString()).roles("NANNY")))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.done", is(true)));
+
+		List<com.ektrepha.model.BookingDutyUpdate> updates = bookingDutyUpdateRepository
+				.findByBooking_IdAndIdGreaterThanOrderByIdAsc(booking.getId(), 0L);
+		assertEquals(1, updates.size());
+		assertEquals(DutyUpdateType.INSTRUCTION_DONE, updates.get(0).getType());
+		assertEquals("Give afternoon snack", updates.get(0).getPayload());
+
+		// Repeating the PATCH on an already-done instruction is a no-op - no second timeline row.
+		mockMvc.perform(patch("/api/v1/nanny-bookings/" + booking.getId() + "/instructions/" + instruction.getId())
+				.with(user(nanny.getUser().getId().toString()).roles("NANNY")))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.done", is(true)));
+		assertEquals(1, bookingDutyUpdateRepository.findByBooking_IdAndIdGreaterThanOrderByIdAsc(booking.getId(), 0L).size());
 	}
 
 }

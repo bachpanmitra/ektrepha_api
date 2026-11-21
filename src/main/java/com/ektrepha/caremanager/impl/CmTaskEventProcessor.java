@@ -82,6 +82,16 @@ public class CmTaskEventProcessor {
 				case "NannyCheckedOut" -> handleFeedbackRequest(read(event, NannyCheckedOutPayload.class), event);
 				case "ParentSignedUp" -> handleIntroCall(read(event, ParentSignedUpPayload.class), event);
 				case "CmChangeRequested" -> handleAdminReassign(read(event, CmChangeRequestedPayload.class), event);
+				// TODO(live-parent-updates): "ActivityAlertRaised" (com.ektrepha.caremanager.event.
+				// ActivityAlertRaisedPayload - PARENT_WORRIED/MEDICINE_MISSED/SILENCE/LONG_SLEEP) is
+				// deliberately left falling through to the `default` branch below rather than getting
+				// its own case here. CmTaskType is a closed, contract-bound enum (docs/api/openapi.yaml
+				// #/components/schemas/TaskType) with no existing value for a child-activity escalation,
+				// and none of SAFETY_ESCALATION/COMPLAINT_CALL/PARENT_REQUEST is a confident fit for all
+				// four alert types' due-by/priority semantics - adding one means picking (or adding to)
+				// that contract, a product decision, not something to guess at here. Until that's made,
+				// these alerts are written to the outbox and logged as an unknown type below, but do not
+				// yet reach any Care Manager's task list.
 				default -> log.warn("Unknown outbox event type '{}' (event {})", event.getType(), event.getEventId());
 			}
 		} catch (DataIntegrityViolationException alreadyProcessed) {
