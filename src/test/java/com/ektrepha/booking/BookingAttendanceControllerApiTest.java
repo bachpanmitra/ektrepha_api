@@ -136,16 +136,19 @@ class BookingAttendanceControllerApiTest {
 	void checkIn_withYesterdaysCode_isRejected() throws Exception {
 		Nanny nanny = createNanny();
 		Booking booking = createBookingFor(nanny);
+		// "5678", not "1234" - app.attendance-otp.fixed-otp defaults to enabled with code "1234"
+		// (dev profile, which this @SpringBootTest also runs under), which would otherwise let this
+		// check-in through on the bypass rather than actually exercising the stale-hash rejection.
 		bookingAttendanceRepository.save(BookingAttendance.builder()
 				.booking(booking).attendanceDate(LocalDate.now().minusDays(1))
-				.checkInOtpHash(passwordEncoder.encode("1234")).status(AttendanceStatus.PENDING)
+				.checkInOtpHash(passwordEncoder.encode("5678")).status(AttendanceStatus.PENDING)
 				.build());
 		// Materializes today's own (different) row/codes.
 		fetchTodayOtp(booking.getId(), booking.getParent().getUser().getId(), "checkInOtp");
 
 		mockMvc.perform(post("/api/v1/nanny-bookings/" + booking.getId() + "/check-in")
 				.with(user(nanny.getUser().getId().toString()).roles("NANNY"))
-				.contentType(MediaType.APPLICATION_JSON).content(NEAR_ADDRESS_BODY.formatted("1234")))
+				.contentType(MediaType.APPLICATION_JSON).content(NEAR_ADDRESS_BODY.formatted("5678")))
 				.andExpect(status().isUnprocessableEntity())
 				.andExpect(jsonPath("$.code", is("WRONG_OTP")));
 	}
