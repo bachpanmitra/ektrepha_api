@@ -2,7 +2,7 @@ spring:
   datasource:
     url: jdbc:postgresql://localhost:5432/ektrepha_api?options=-c%20TimeZone=UTC  #this line is changed
     username: postgres
-    password: MyLocalDbPassword123
+    password: ${DB_PASSWORD:MyLocalDbPassword123}
   jpa:
     hibernate:
       ddl-auto: none
