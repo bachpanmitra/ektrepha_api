@@ -40,6 +40,25 @@ jobs:
           fi
           echo "path=$jar_path" >> "$GITHUB_OUTPUT"
 
+      # Diagnostic only - never prints a secret value, just presence/length/reachability, so the
+      # next failure (if any) says *why* instead of just "Set up SSH key: exit code 1".
+      - name: Diagnose EC2 deploy secrets (no secret values are printed)
+        run: |
+          host="${{ secrets.EC2_HOST }}"
+          echo "EC2_HOST set: $([ -n "$host" ] && echo yes || echo no), length: ${#host}"
+          echo "EC2_USER set: $([ -n "${{ secrets.EC2_USER }}" ] && echo yes || echo no)"
+          echo "EC2_SSH_KEY set: $([ -n "${{ secrets.EC2_SSH_KEY }}" ] && echo yes || echo no)"
+          if [ -z "$host" ]; then
+            echo "EC2_HOST is empty - nothing to connect to." >&2
+            exit 1
+          fi
+          if timeout 10 bash -c "echo > /dev/tcp/${host}/22" 2>/dev/null; then
+            echo "TCP port 22 on EC2_HOST: reachable"
+          else
+            echo "TCP port 22 on EC2_HOST: NOT reachable (timed out, refused, or DNS failed) - check the security group's inbound SSH rule and that EC2_HOST has no stray whitespace/protocol prefix." >&2
+            exit 1
+          fi
+
       - name: Set up SSH key
         run: |
           install -m 600 -D /dev/null ~/.ssh/deploy_key
