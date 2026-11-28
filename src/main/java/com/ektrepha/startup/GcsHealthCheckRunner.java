@@ -1,5 +1,7 @@
 package com.ektrepha.startup;
 
+import java.util.Optional;
+
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.core.annotation.Order;
@@ -25,7 +27,9 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class GcsHealthCheckRunner implements ApplicationRunner {
 
-	private final Storage storage;
+	// Empty when app.gcs.enabled=false (see GcsConfig) - checkGcs below is expected to also be
+	// false whenever that's the case (see application-dev.yml), so the real bean is never missed.
+	private final Optional<Storage> storage;
 	private final AppProperties appProperties;
 
 	@Override
@@ -39,7 +43,8 @@ public class GcsHealthCheckRunner implements ApplicationRunner {
 		log.info("Checking GCS bucket connectivity: bucket={}", bucketName);
 		Bucket bucket;
 		try {
-			bucket = storage.get(bucketName);
+			bucket = storage.orElseThrow(() -> new IllegalStateException(
+					"app.startup.check-gcs=true but app.gcs.enabled=false - nothing to check")).get(bucketName);
 		} catch (StorageException ex) {
 			throw new IllegalStateException(
 					"Cannot reach GCS bucket '" + bucketName + "' at startup. Check the service account "

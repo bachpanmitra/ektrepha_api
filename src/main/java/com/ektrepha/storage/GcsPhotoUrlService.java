@@ -1,6 +1,7 @@
 package com.ektrepha.storage;
 
 import java.time.Duration;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 import org.springframework.stereotype.Component;
@@ -26,7 +27,10 @@ public class GcsPhotoUrlService {
 
 	private static final Duration URL_TTL = Duration.ofMinutes(15);
 
-	private final Storage storage;
+	// Empty when app.gcs.enabled=false (see GcsConfig) - every call site below already checks
+	// that same flag before touching this, so the bean is only ever absent when it would've gone
+	// unused anyway.
+	private final Optional<Storage> storage;
 	private final AppProperties appProperties;
 
 	public void upload(String key, byte[] content, String contentType) {
@@ -37,7 +41,7 @@ public class GcsPhotoUrlService {
 		BlobInfo blobInfo = BlobInfo.newBuilder(BlobId.of(appProperties.gcs().bucket(), key))
 				.setContentType(contentType)
 				.build();
-		storage.create(blobInfo, content);
+		storage.orElseThrow().create(blobInfo, content);
 	}
 
 	/** Returns null unchanged when {@code key} is null/blank (most photo fields are unset, and the banner desktop image is optional) or when GCS is disabled - no real object exists to sign a URL for. */
@@ -46,7 +50,8 @@ public class GcsPhotoUrlService {
 			return null;
 		}
 		BlobInfo blobInfo = BlobInfo.newBuilder(BlobId.of(appProperties.gcs().bucket(), key)).build();
-		return storage.signUrl(blobInfo, URL_TTL.toMinutes(), TimeUnit.MINUTES, Storage.SignUrlOption.withV4Signature())
+		return storage.orElseThrow()
+				.signUrl(blobInfo, URL_TTL.toMinutes(), TimeUnit.MINUTES, Storage.SignUrlOption.withV4Signature())
 				.toString();
 	}
 
