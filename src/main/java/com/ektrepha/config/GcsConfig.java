@@ -20,6 +20,11 @@ public class GcsConfig {
 	// role granted on the bucket.
 	@Bean
 	Storage storage(AppProperties appProperties) {
+		if (!appProperties.gcs().enabled()) {
+			// GcsPhotoUrlService and GcsHealthCheckRunner both no-op on this same flag before ever
+			// touching the bean, so no credential file needs to exist here (e.g. in CI).
+			return null;
+		}
 		try (FileInputStream serviceAccount = new FileInputStream(appProperties.firebase().serviceAccountPath())) {
 			return StorageOptions.newBuilder()
 					.setCredentials(GoogleCredentials.fromStream(serviceAccount))

@@ -27,6 +27,8 @@ jobs:
 
     env:
       DB_PASSWORD: postgres_ci_pw
+      GCS_ENABLED: "false"
+      STARTUP_CHECK_GCS: "false"
 
     steps:
       - uses: actions/checkout@v4
